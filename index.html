@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Meteor Multiplication</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            font-family: 'Press Start 2P', cursive;
+            background-color: #0c0c1c;
+            color: #ffffff;
+            overflow: hidden;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            margin: 0;
+        }
+        .game-container {
+            border: 4px solid #4a4a8a;
+            border-radius: 15px;
+            background: linear-gradient(to bottom, #0c0c1c, #1a1a3a);
+            box-shadow: 0 0 30px rgba(74, 74, 138, 0.7);
+            position: relative;
+            width: 95vw;
+            max-width: 800px;
+            height: 90vh;
+            max-height: 600px;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            border-radius: 10px;
+        }
+        #ui-container {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            width: 100%;
+            padding: 20px;
+            box-sizing: border-box;
+            background-color: rgba(0, 0, 0, 0.3);
+            border-top: 4px solid #4a4a8a;
+            border-radius: 0 0 10px 10px;
+        }
+        #answer-input {
+            width: 100%;
+            padding: 15px;
+            font-size: 1.5rem;
+            text-align: center;
+            background-color: #1a1a3a;
+            border: 2px solid #4a4a8a;
+            color: #ffffff;
+            border-radius: 10px;
+            outline: none;
+        }
+        #answer-input:focus {
+            box-shadow: 0 0 15px #6a6aff;
+        }
+        #score-display, #lives-display {
+            position: absolute;
+            top: 20px;
+            padding: 10px 20px;
+            background-color: rgba(0, 0, 0, 0.5);
+            border: 2px solid #4a4a8a;
+            border-radius: 10px;
+            font-size: 1.2rem;
+        }
+        #score-display {
+            left: 20px;
+        }
+        #lives-display {
+            right: 20px;
+        }
+        .start-screen, .game-over-screen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 10, 0.9);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+            padding: 20px;
+            box-sizing: border-box;
+            border-radius: 10px;
+            z-index: 10;
+        }
+        .start-screen h1, .game-over-screen h1 {
+            font-size: 2.5rem;
+            color: #ffcc00;
+            text-shadow: 3px 3px 0 #8b0000;
+            margin-bottom: 20px;
+        }
+        .start-screen p, .game-over-screen p {
+            font-size: 1rem;
+            line-height: 1.6;
+            max-width: 600px;
+            margin-bottom: 30px;
+        }
+        .start-button, .restart-button {
+            padding: 15px 30px;
+            font-size: 1.5rem;
+            color: #ffffff;
+            background-color: #ff5555;
+            border: 3px solid #ffffff;
+            border-radius: 10px;
+            cursor: pointer;
+            box-shadow: 0 5px 0 #8b0000;
+            transition: all 0.1s ease-in-out;
+        }
+        .start-button:hover, .restart-button:hover {
+            background-color: #ff7777;
+        }
+        .start-button:active, .restart-button:active {
+            transform: translateY(5px);
+            box-shadow: none;
+        }
+        .explosion {
+            position: absolute;
+            width: 100px;
+            height: 100px;
+            background-image: url('https://placehold.co/100x100/ffcc00/ffcc00?text=💥');
+            background-size: contain;
+            animation: fadeOut 0.5s forwards;
+            z-index: 5;
+        }
+        @keyframes fadeOut {
+            from { opacity: 1; transform: scale(1); }
+            to { opacity: 0; transform: scale(1.5); }
+        }
+    </style>
+</head>
+<body>
+
+    <div id="game-container" class="game-container">
+        <canvas id="game-canvas"></canvas>
+        
+        <!-- Start Screen -->
+        <div id="start-screen" class="start-screen">
+            <h1>Meteor Multiplication</h1>
+            <p>Meteors with multiplication problems are heading for your city! Type the correct answer and press Enter to destroy them. Don't let them reach the bottom!</p>
+            <button id="start-button" class="start-button">Start Game</button>
+        </div>
+
+        <!-- Game Over Screen -->
+        <div id="game-over-screen" class="game-over-screen" style="display: none;">
+            <h1>Game Over</h1>
+            <p id="final-score">Your final score is: 0</p>
+            <button id="restart-button" class="restart-button">Play Again</button>
+        </div>
+
+        <!-- Game UI -->
+        <div id="score-display">Score: 0</div>
+        <div id="lives-display">Lives: 3</div>
+        <div id="ui-container">
+            <form id="answer-form">
+                <input type="number" id="answer-input" placeholder="Type answer and press Enter" autocomplete="off" disabled>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        // DOM Elements
+        const canvas = document.getElementById('game-canvas');
+        const ctx = canvas.getContext('2d');
+        const gameContainer = document.getElementById('game-container');
+        const answerForm = document.getElementById('answer-form');
+        const answerInput = document.getElementById('answer-input');
+        const scoreDisplay = document.getElementById('score-display');
+        const livesDisplay = document.getElementById('lives-display');
+        const startScreen = document.getElementById('start-screen');
+        const gameOverScreen = document.getElementById('game-over-screen');
+        const startButton = document.getElementById('start-button');
+        const restartButton = document.getElementById('restart-button');
+        const finalScoreDisplay = document.getElementById('final-score');
+
+        // Game State
+        let score = 0;
+        let lives = 3;
+        let meteors = [];
+        let gameLoopId;
+        let meteorSpawnTimer = 2000; // Start spawning every 2 seconds
+        let isGameRunning = false;
+
+        // Set canvas size
+        function resizeCanvas() {
+            canvas.width = gameContainer.clientWidth;
+            canvas.height = gameContainer.clientHeight;
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        // City properties
+        const cityHeight = canvas.height * 0.1;
+
+        // --- Game Logic ---
+
+        class Meteor {
+            constructor(x, y, speed, num1, num2) {
+                this.x = x;
+                this.y = y;
+                this.speed = speed;
+                this.num1 = num1;
+                this.num2 = num2;
+                this.problem = `${num1} × ${num2}`;
+                this.answer = num1 * num2;
+                this.radius = 40;
+                this.color = `hsl(${Math.random() * 60 + 200}, 100%, 70%)`;
+            }
+
+            draw() {
+                // Draw meteor body
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+                ctx.fillStyle = this.color;
+                ctx.fill();
+                ctx.strokeStyle = 'white';
+                ctx.lineWidth = 3;
+                ctx.stroke();
+                ctx.closePath();
+
+                // Draw text
+                ctx.fillStyle = 'white';
+                ctx.font = '20px "Press Start 2P"';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(this.problem, this.x, this.y);
+            }
+
+            update() {
+                this.y += this.speed;
+                this.draw();
+            }
+        }
+
+        function spawnMeteor() {
+            if (!isGameRunning) return;
+
+            const num1 = Math.floor(Math.random() * 12) + 1;
+            const num2 = Math.floor(Math.random() * 12) + 1;
+            const x = Math.random() * (canvas.width - 80) + 40; // Avoid edges
+            const y = -50;
+            const speed = 0.5 + Math.random() * 1 + (score * 0.01); // Speed increases with score
+            meteors.push(new Meteor(x, y, speed, num1, num2));
+
+            // Decrease spawn timer to increase difficulty, with a minimum
+            meteorSpawnTimer = Math.max(500, 2000 - score * 10);
+            setTimeout(spawnMeteor, meteorSpawnTimer);
+        }
+
+        function drawCity() {
+            ctx.fillStyle = '#4a4a8a';
+            ctx.fillRect(0, canvas.height - cityHeight, canvas.width, cityHeight);
+            
+            // Draw some simple buildings
+            for (let i = 0; i < canvas.width; i += 50) {
+                 const buildingHeight = Math.random() * (cityHeight - 20) + 20;
+                 ctx.fillStyle = `hsl(240, 30%, ${Math.random() * 20 + 30}%)`;
+                 ctx.fillRect(i + 5, canvas.height - buildingHeight, 40, buildingHeight);
+            }
+        }
+
+        function createExplosion(x, y) {
+            const explosion = document.createElement('div');
+            explosion.className = 'explosion';
+            // Adjust position to center the explosion on the meteor
+            explosion.style.left = `${x - 50 + gameContainer.offsetLeft}px`;
+            explosion.style.top = `${y - 50 + gameContainer.offsetTop}px`;
+            document.body.appendChild(explosion);
+            setTimeout(() => {
+                document.body.removeChild(explosion);
+            }, 500);
+        }
+
+        function updateUI() {
+            scoreDisplay.textContent = `Score: ${score}`;
+            livesDisplay.textContent = `Lives: ${lives}`;
+        }
+
+        function handleAnswer(e) {
+            e.preventDefault();
+            if (!isGameRunning) return;
+
+            const userAnswer = parseInt(answerInput.value);
+            if (isNaN(userAnswer)) return;
+
+            let correct = false;
+            for (let i = meteors.length - 1; i >= 0; i--) {
+                if (meteors[i].answer === userAnswer) {
+                    createExplosion(meteors[i].x, meteors[i].y);
+                    meteors.splice(i, 1);
+                    score += 10;
+                    correct = true;
+                    // Don't break, so multiple meteors with the same answer can be cleared
+                }
+            }
+            
+            answerInput.value = '';
+            updateUI();
+        }
+
+        function gameOver() {
+            isGameRunning = false;
+            cancelAnimationFrame(gameLoopId);
+            finalScoreDisplay.textContent = `Your final score is: ${score}`;
+            gameOverScreen.style.display = 'flex';
+            answerInput.disabled = true;
+        }
+
+        function gameLoop() {
+            if (!isGameRunning) return;
+
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            drawCity();
+
+            // Update and draw meteors
+            for (let i = meteors.length - 1; i >= 0; i--) {
+                const meteor = meteors[i];
+                meteor.update();
+
+                // Check for collision with city
+                if (meteor.y + meteor.radius > canvas.height - cityHeight) {
+                    meteors.splice(i, 1);
+                    lives--;
+                    updateUI();
+                    if (lives <= 0) {
+                        gameOver();
+                        return; // Stop the loop immediately
+                    }
+                }
+            }
+
+            gameLoopId = requestAnimationFrame(gameLoop);
+        }
+
+        function startGame() {
+            // Reset game state
+            score = 0;
+            lives = 3;
+            meteors = [];
+            meteorSpawnTimer = 2000;
+            isGameRunning = true;
+
+            // Update UI
+            updateUI();
+            startScreen.style.display = 'none';
+            gameOverScreen.style.display = 'none';
+            answerInput.disabled = false;
+            answerInput.focus();
+
+            // Start game processes
+            gameLoop();
+            setTimeout(spawnMeteor, 1000);
+        }
+
+        // Event Listeners
+        answerForm.addEventListener('submit', handleAnswer);
+        startButton.addEventListener('click', startGame);
+        restartButton.addEventListener('click', startGame);
+
+    </script>
+</body>
+</html>
